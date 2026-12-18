@@ -139,6 +139,20 @@
       </select>
       <span class="muted">Click <b>Reconcile</b> to run the agent against blocked candidates (requires LLM key).</span>
     </div>
+    <div class="panel">
+      <h2>Bulk CSV upload</h2>
+      <div class="row">
+        <input type="file" id="csv-file" accept=".csv,text/csv" />
+        <button class="btn" id="csv-upload-btn" onclick="uploadRecords()">Upload CSV</button>
+        <button class="btn ghost" onclick="downloadCsvTemplate()">Download template</button>
+      </div>
+      <div class="muted">
+        Required columns: <code>source</code>, <code>amount</code>, <code>value_date</code>, <code>counterparty_name</code>.
+        Source must be <code>bank</code> or <code>ledger</code>. Optional: <code>currency</code>, <code>reference</code>,
+        <code>description</code>, <code>external_ref</code>, <code>truth_group</code>.
+      </div>
+      <div id="csv-import-result" style="margin-top:12px"></div>
+    </div>
     <div class="panel"><div id="records-body"><div class="empty">Loading…</div></div></div>
   </section>
 
@@ -385,6 +399,65 @@ async function loadRecords() {
         <td><button class="btn ghost" onclick="reconcile(${r.id}, this)">Reconcile</button></td>
       </tr>`).join("") + `</tbody></table>`;
   } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function downloadCsvTemplate() {
+  const csv = "source,amount,currency,value_date,counterparty_name,reference,description,external_ref,truth_group\n" +
+    "bank,1250.50,INR,2026-12-19,ABC Traders,UPI12345,Invoice payment,BANK-001,\n" +
+    "ledger,1250.50,INR,2026-12-19,ABC Traders,UPI12345,Invoice 5521,LEDGER-001,\n";
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "reconciliation_template.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function uploadRecords() {
+  const input = $("#csv-file");
+  const result = $("#csv-import-result");
+  const button = $("#csv-upload-btn");
+  if (!input.files.length) {
+    toast("Choose a CSV file first", "err");
+    return;
+  }
+  const file = input.files[0];
+  if (!file.name.toLowerCase().endsWith(".csv")) {
+    toast("Only .csv files are supported", "err");
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    toast("CSV exceeds the 10 MB upload limit", "err");
+    return;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  button.disabled = true;
+  button.textContent = "Uploading…";
+  result.innerHTML = `<div class="muted">Importing ${esc(file.name)}…</div>`;
+  try {
+    const res = await fetch("/records/import", { method: "POST", body: form });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || res.statusText);
+    result.innerHTML =
+      `<div class="row"><span class="pill ok">${body.created} records imported</span>` +
+      `<span class="pill ${body.skipped ? "warn" : "ok"}">${body.skipped} skipped</span>` +
+      `<span class="muted">${body.total_rows} total rows</span></div>` +
+      (body.errors.length ?
+        `<table><thead><tr><th>CSV row</th><th>Error</th></tr></thead><tbody>` +
+        body.errors.map(e => `<tr><td>${e.row}</td><td>${esc(e.error)}</td></tr>`).join("") +
+        `</tbody></table>` : "");
+    toast(`Imported ${body.created} record(s)`, "ok");
+    input.value = "";
+    loadRecords();
+    loadHeader();
+  } catch (e) {
+    result.innerHTML = "";
+    toast("Import failed: " + e.message, "err");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Upload CSV";
+  }
 }
 
 async function reconcile(id, btn) {

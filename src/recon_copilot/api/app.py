@@ -8,10 +8,14 @@ Route groups (PLAN §10): records · reconcile · proposals/review · traces · 
 
 from __future__ import annotations
 
+import csv
+import io
 import os
+from decimal import Decimal, InvalidOperation
 from typing import Any
+from pydantic import ValidationError
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy import func, select, text
 
@@ -105,6 +109,106 @@ def create_app(
             s.add(txn)
             s.flush()
             return txn.as_dict()
+
+    @app.post("/records/import", status_code=200, tags=["records"])
+    async def import_records(file: UploadFile = File(...)) -> dict[str, Any]:
+        if not (file.filename or "").lower().endswith(".csv"):
+            raise HTTPException(400, "upload a CSV file with a .csv extension")
+
+        content = await file.read(10 * 1024 * 1024 + 1)
+        if len(content) > 10 * 1024 * 1024:
+            raise HTTPException(400, "CSV file exceeds the 10 MB upload limit")
+        if not content:
+            raise HTTPException(400, "CSV file is empty")
+
+        try:
+            text_content = content.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(400, "CSV must be UTF-8 encoded") from exc
+
+        reader = csv.DictReader(io.StringIO(text_content))
+        if reader.fieldnames is None:
+            raise HTTPException(400, "CSV header row is missing")
+
+        def normalize_header(header: str) -> str:
+            return (header or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+        aliases = {
+            "source": "source",
+            "amount": "amount",
+            "currency": "currency",
+            "date": "value_date",
+            "value_date": "value_date",
+            "transaction_date": "value_date",
+            "counterparty": "counterparty_name",
+            "counterparty_name": "counterparty_name",
+            "name": "counterparty_name",
+            "reference": "reference",
+            "utr": "reference",
+            "description": "description",
+            "narration": "description",
+            "external_ref": "external_ref",
+            "external_reference": "external_ref",
+            "truth_group": "truth_group",
+        }
+        normalized_rows: list[dict[str, str]] = []
+        for raw_row in reader:
+            normalized = {}
+            for raw_header, value in raw_row.items():
+                if raw_header is None:
+                    continue
+                canonical = aliases.get(normalize_header(raw_header))
+                if canonical:
+                    normalized[canonical] = (value or "").strip()
+            normalized_rows.append(normalized)
+
+        if len(normalized_rows) > 5000:
+            raise HTTPException(400, "CSV exceeds the 5,000 row import limit")
+
+        created: list[dict[str, Any]] = []
+        errors: list[dict[str, Any]] = []
+        with session_scope(session_factory) as s:
+            for row_number, row in enumerate(normalized_rows, start=2):
+                try:
+                    amount = Decimal(row.get("amount", ""))
+                    if not amount.is_finite() or amount <= 0:
+                        raise InvalidOperation
+                    source = row.get("source", "").lower()
+                    if source not in ("bank", "ledger"):
+                        raise ValueError("source must be 'bank' or 'ledger'")
+
+                    payload = RecordIn(
+                        source=source,
+                        amount=float(amount),
+                        currency=row.get("currency") or "INR",
+                        value_date=row["value_date"],
+                        counterparty_name=row["counterparty_name"],
+                        reference=row.get("reference") or None,
+                        description=row.get("description") or None,
+                        external_ref=row.get("external_ref") or None,
+                        truth_group=row.get("truth_group") or None,
+                    )
+                    txn = Transaction(**payload.model_dump())
+                    s.add(txn)
+                    s.flush()
+                    created.append(txn.as_dict())
+                except (KeyError, InvalidOperation, ValidationError, ValueError) as exc:
+                    if isinstance(exc, ValidationError):
+                        detail = "; ".join(
+                            f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}"
+                            for err in exc.errors()
+                        )
+                    else:
+                        detail = str(exc) or "invalid row"
+                    errors.append({"row": row_number, "error": detail})
+
+        return {
+            "filename": file.filename,
+            "total_rows": len(normalized_rows),
+            "created": len(created),
+            "skipped": len(errors),
+            "errors": errors[:100],
+        }
 
     @app.get("/records", tags=["records"])
     def list_records(

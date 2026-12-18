@@ -63,6 +63,7 @@ class Transaction(Base):
             "counterparty_name": self.counterparty_name,
             "reference": self.reference,
             "description": self.description,
+            "truth_group": self.truth_group,
         }
 
 

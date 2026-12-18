@@ -97,6 +97,25 @@ def test_record_crud_and_validation(client):
     assert bad.status_code == 422  # pydantic rejects non-positive amount
 
 
+def test_csv_import_supports_valid_and_invalid_rows(client):
+    csv_data = (
+        "source,amount,currency,value_date,counterparty_name,reference,description\n"
+        "bank,1250.50,INR,2026-12-19,ABC Traders,UPI123,Invoice payment\n"
+        "ledger,-10,INR,2026-12-19,XYZ,LEDGER-1,Test\n"
+        "ledger,1250.50,INR,2026-12-19,,UPI123,Missing name\n"
+    )
+    r = client.post(
+        "/records/import",
+        files={"file": ("records.csv", csv_data.encode("utf-8"), "text/csv")},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["total_rows"] == 3
+    assert body["created"] == 1
+    assert body["skipped"] == 2
+    assert len(body["errors"]) == 2
+
+
 def test_reconcile_queues_high_confidence_for_approval(client):
     bank = _mk_record(client, source="bank", counterparty_name="Acme Pvt Ltd",
                       reference="UTR-112233")
