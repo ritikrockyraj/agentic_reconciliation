@@ -7,6 +7,30 @@ explicit approval** — with full traces and a measurable evaluation harness.
 
 > **Stack:** Python · LangChain (tool-calling agent) · FastAPI · PostgreSQL · Docker
 > **Docs:** [`PLAN.md`](PLAN.md) · [`ARCHITECTURE.md`](ARCHITECTURE.md)
+> **Live demo:** https://api-production-e2ac6df0.up.railway.app
+> **Human review dashboard:** https://api-production-e2ac6df0.up.railway.app/ui
+> **Interactive API docs:** https://api-production-e2ac6df0.up.railway.app/docs
+
+## Importing bank and ledger data
+
+Open the [live dashboard](https://api-production-e2ac6df0.up.railway.app/ui), go to
+**Records**, download the CSV template, fill in the data, and upload it.
+
+Required CSV columns:
+
+```csv
+source,amount,currency,value_date,counterparty_name,reference,description,external_ref,truth_group
+bank,1250.50,INR,2026-12-19,ABC Traders,UPI12345,Invoice payment,BANK-001,
+ledger,1250.50,INR,2026-12-19,ABC Traders,UPI12345,Invoice 5521,LEDGER-001,
+```
+
+`source` must be `bank` or `ledger`. `amount`, `value_date`, and
+`counterparty_name` are required. The bulk API endpoint is:
+
+```bash
+curl -F "file=@reconciliation_template.csv" \
+  https://api-production-e2ac6df0.up.railway.app/records/import
+```
 
 ## How it works
 
