@@ -35,7 +35,7 @@ def main() -> None:
         os.environ["OPENAI_API_KEY"] = key
         os.environ["OPENAI_BASE_URL"] = "https://api.groq.com/openai/v1"
         os.environ["MODEL_NAME"] = os.environ.get(
-            "MODEL_NAME", "llama-3.3-70b-versatile"
+            "MODEL_NAME", "openai/gpt-oss-20b"
         )
         print(f"Groq configured · model {os.environ['MODEL_NAME']}")
     else:

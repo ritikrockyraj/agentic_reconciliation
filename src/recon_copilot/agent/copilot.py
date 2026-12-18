@@ -116,7 +116,15 @@ class ReconciliationAgent:
                 {"messages": [("user", pair_user_message(left, right))]},
                 config={"callbacks": [recorder], "metadata": {"recon_run_id": run_id}},
             )
-            decision: MatchDecision = state["structured_response"]
+            decision = state.get("structured_response")
+            if not isinstance(decision, MatchDecision):
+                return PairResult(
+                    run_id=run_id, left_id=left.id, right_id=right.id,
+                    decision=_fallback_decision(left, right),
+                    called_tools=recorder.tools_called,
+                    error="Groq/OpenAI-compatible model returned no structured decision",
+                    band=Band("needs_review", "agent returned no structured decision; human review required"),
+                )
         except Exception as exc:  # noqa: BLE001 - surface agent failures
             return PairResult(
                 run_id=run_id, left_id=left.id, right_id=right.id,
