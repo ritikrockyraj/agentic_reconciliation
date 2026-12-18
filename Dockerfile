@@ -17,5 +17,4 @@ RUN mkdir -p /app/data /app/eval_reports
 EXPOSE 8000
 
 # Factory pattern: no app instance at import time.
-CMD ["uvicorn", "recon_copilot.api.app:create_app", "--factory", \
-     "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn recon_copilot.api.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]

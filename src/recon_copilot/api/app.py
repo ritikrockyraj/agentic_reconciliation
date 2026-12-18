@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from .. import __version__
 from ..agent.copilot import ReconciliationAgent
@@ -43,6 +43,17 @@ def create_app(
         engine = make_engine(url)
         init_db(engine)
         session_factory = make_session_factory(engine)
+        with session_scope(session_factory) as s:
+            record_count = s.scalar(select(func.count()).select_from(Transaction))
+        if record_count == 0:
+            from ..seed import seed
+            seed(
+                seed_val=settings.eval_seed,
+                n_true=30,
+                n_hard=20,
+                n_filler=50,
+                database_url=url,
+            )
 
     if agent is None:
         agent = ReconciliationAgent(session_factory, settings)
