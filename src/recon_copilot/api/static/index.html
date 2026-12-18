@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agentic Reconciliation Copilot</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --green: #3fb950;
+    --amber: #d29922; --red: #f85149; --purple: #bc8cff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 22px;
+           border-bottom: 1px solid var(--border); background: var(--panel);
+           position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header h1 span { color: var(--accent); }
+  .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+          color: var(--muted); }
+  .pill.ok { color: var(--green); border-color: var(--green); }
+  .pill.warn { color: var(--amber); border-color: var(--amber); }
+  nav { display: flex; gap: 4px; padding: 10px 22px 0; background: var(--panel);
+        border-bottom: 1px solid var(--border); }
+  nav button { background: none; border: none; color: var(--muted); padding: 10px 14px;
+               font-size: 14px; cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  nav button:hover { color: var(--text); }
+  main { padding: 20px 22px 60px; max-width: 1200px; margin: 0 auto; }
+  section { display: none; } section.active { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .card .value { font-size: 26px; font-weight: 700; margin-top: 4px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr:hover td { background: rgba(88,166,255,.04); }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .b-pending { background: rgba(210,153,34,.15); color: var(--amber); border: 1px solid var(--amber); }
+  .b-review { background: rgba(188,140,255,.15); color: var(--purple); border: 1px solid var(--purple); }
+  .b-approved { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid var(--green); }
+  .b-rejected { background: rgba(248,81,73,.15); color: var(--red); border: 1px solid var(--red); }
+  .b-match { background: rgba(63,185,80,.15); color: var(--green); }
+  .b-abstain { background: rgba(210,153,34,.15); color: var(--amber); }
+  .b-no_match { background: rgba(139,148,158,.15); color: var(--muted); }
+  .btn { background: #238636; color: #fff; border: none; padding: 7px 14px; border-radius: 6px;
+         font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn.danger { background: transparent; border: 1px solid var(--red); color: var(--red); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+  .side { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font-size: 13px; }
+  .side .src { font-size: 11px; color: var(--accent); font-weight: 700; text-transform: uppercase; }
+  .side dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; }
+  .side dt { color: var(--muted); } .side dd { margin: 0; }
+  .meters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .meter { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
+           padding: 6px 10px; font-size: 12px; min-width: 150px; }
+  .meter .score { font-weight: 700; font-size: 14px; }
+  .meter .bar { height: 4px; background: var(--border); border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  .meter .bar i { display: block; height: 100%; background: var(--accent); }
+  .rationale { font-size: 13px; color: var(--text); background: var(--panel2);
+               border-left: 3px solid var(--accent); padding: 8px 12px; margin: 8px 0; border-radius: 0 6px 6px 0; }
+  .actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .conf { font-size: 13px; color: var(--muted); } .conf b { color: var(--text); font-size: 15px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  input, select, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  /* modal */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50;
+             align-items: center; justify-content: center; }
+  .overlay.open { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+           width: min(460px, 92vw); padding: 20px; }
+  .modal h3 { color: var(--text); font-size: 15px; text-transform: none; letter-spacing: 0; }
+  .modal label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  .modal input[type=text], .modal textarea { width: 100%; }
+  .modal .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px;
+                  color: var(--text); margin-top: 14px; cursor: pointer; }
+  .modal .check input { margin-top: 2px; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--panel2);
+           border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px;
+           font-size: 13px; z-index: 100; display: none; max-width: 380px; }
+  .toast.err { border-color: var(--red); } .toast.ok { border-color: var(--green); }
+  pre.report { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+               padding: 16px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; }
+  .empty { text-align: center; color: var(--muted); padding: 34px 10px; font-size: 14px; }
+  code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  @media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🤝 Agentic <span>Reconciliation Copilot</span></h1>
+  <span class="pill" id="health-pill">checking…</span>
+  <span class="pill" id="llm-pill">…</span>
+  <span class="pill" id="rec-pill">…</span>
+  <span class="pill" id="q-pill">queue …</span>
+</header>
+
+<nav>
+  <button class="active" data-tab="queue">Review Queue</button>
+  <button data-tab="records">Records</button>
+  <button data-tab="traces">Traces</button>
+  <button data-tab="eval">Evaluation</button>
+  <button data-tab="audit">Audit Log</button>
+</nav>
+
+<main>
+
+  <!-- ================= REVIEW QUEUE ================= -->
+  <section id="tab-queue" class="active">
+    <div class="row">
+      <button class="btn ghost" onclick="loadQueue()">↻ Refresh</button>
+      <span class="muted">High-confidence matches wait for fast-lane approval; low-confidence and abstained pairs need your judgement.</span>
+    </div>
+    <div id="queue-body"><div class="empty">Loading queue…</div></div>
+  </section>
+
+  <!-- ================= RECORDS ================= -->
+  <section id="tab-records">
+    <div class="row">
+      <button class="btn ghost" onclick="loadRecords()">↻ Refresh</button>
+      <select id="rec-filter" onchange="loadRecords()">
+        <option value="">all sources</option>
+        <option value="bank">bank only</option>
+        <option value="ledger">ledger only</option>
+      </select>
+      <span class="muted">Click <b>Reconcile</b> to run the agent against blocked candidates (requires LLM key).</span>
+    </div>
+    <div class="panel"><div id="records-body"><div class="empty">Loading…</div></div></div>
+  </section>
+
+  <!-- ================= TRACES ================= -->
+  <section id="tab-traces">
+    <div class="row">
+      <input id="trace-run" placeholder="run_id (from a proposal or reconcile response)" style="min-width:340px" />
+      <button class="btn" onclick="loadTrace()">Load trace</button>
+    </div>
+    <div class="panel"><div id="trace-body"><div class="empty">Enter a run_id to inspect every LLM / tool / chain span.</div></div></div>
+  </section>
+
+  <!-- ================= EVALUATION ================= -->
+  <section id="tab-eval">
+    <div class="row">
+      <button class="btn" id="eval-btn" onclick="runEval()">▶ Run evaluation</button>
+      <span class="muted">Generates labeled synthetic data, runs the agent path, scores tool-call accuracy · abstention · resolution quality.</span>
+    </div>
+    <div class="panel"><div id="eval-body"><div class="empty">No evaluation run yet.</div></div></div>
+  </section>
+
+  <!-- ================= AUDIT ================= -->
+  <section id="tab-audit">
+    <div class="row"><button class="btn ghost" onclick="loadAudit()">↻ Refresh</button>
+      <span class="muted">Every consequential action (approve / reject) with actor and payload.</span></div>
+    <div class="panel"><div id="audit-body"><div class="empty">Loading…</div></div></div>
+  </section>
+
+</main>
+
+<!-- approval modal -->
+<div class="overlay" id="modal">
+  <div class="modal">
+    <h3 id="modal-title">Approve match</h3>
+    <p class="muted" id="modal-desc">This is a consequential action: it resolves the pair as a duplicate.</p>
+    <label for="modal-actor">Reviewer name (actor)</label>
+    <input type="text" id="modal-actor" placeholder="e.g. uma" autocomplete="off" />
+    <label for="modal-note" id="modal-note-label">Note (optional)</label>
+    <textarea id="modal-note" rows="2" placeholder="evidence checked in bank portal…"></textarea>
+    <label class="check">
+      <input type="checkbox" id="modal-confirm" />
+      <span id="modal-confirm-text">I confirm this match — I have verified the evidence above.</span>
+    </label>
+    <div class="foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" id="modal-submit" disabled>Confirm approve</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let modalMode = "approve", modalProposalId = null;
+
+function toast(msg, kind = "ok") {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "toast " + kind; t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 4200);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  let body = null;
+  try { body = await res.json(); } catch { body = null; }
+  if (!res.ok) {
+    const detail = body && (body.detail || body.message) ? JSON.stringify(body.detail) : res.statusText;
+    throw new Error(detail);
+  }
+  return body;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const fmtConf = (c) => (c == null ? "—" : (c * 100).toFixed(1) + "%");
+
+/* ---------------- tabs ---------------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll("section").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  $("#tab-" + b.dataset.tab).classList.add("active");
+  if (b.dataset.tab === "queue") loadQueue();
+  if (b.dataset.tab === "records") loadRecords();
+  if (b.dataset.tab === "audit") loadAudit();
+});
+
+/* ---------------- header ---------------- */
+async function loadHeader() {
+  try {
+    const h = await api("/health");
+    $("#health-pill").textContent = "API " + h.status + " · DB " + h.database;
+    $("#health-pill").className = "pill " + (h.status === "ok" ? "ok" : "warn");
+    const llm = $("#llm-pill");
+    llm.textContent = h.llm_configured ? ("LLM: " + h.model_name) : "LLM: not configured";
+    llm.className = "pill " + (h.llm_configured ? "ok" : "warn");
+  } catch (e) { $("#health-pill").textContent = "API unreachable"; $("#health-pill").className = "pill warn"; }
+  try {
+    const recs = await api("/records?limit=500");
+    $("#rec-pill").textContent = recs.length + " records";
+  } catch {}
+  try {
+    const q = await api("/review-queue");
+    $("#q-pill").textContent = "queue: " + q.count;
+    $("#q-pill").className = "pill " + (q.count > 0 ? "warn" : "ok");
+  } catch {}
+}
+
+/* ---------------- queue ---------------- */
+const statusBadge = (s) => `<span class="badge b-${s}">${s.replace("_", " ")}</span>`;
+const decisionBadge = (d) => `<span class="badge b-${d}">${d}</span>`;
+
+function sideHTML(t, label) {
+  return `<div class="side"><div class="src">${label} · #${t.id} · ${t.source}</div>
+    <dl>
+      <dt>amount</dt><dd><b>₹${Number(t.amount).toLocaleString("en-IN", {minimumFractionDigits:2})}</b> ${esc(t.currency)}</dd>
+      <dt>value date</dt><dd>${esc(t.value_date)}</dd>
+      <dt>counterparty</dt><dd>${esc(t.counterparty_name)}</dd>
+      <dt>reference</dt><dd>${esc(t.reference ?? "—")}</dd>
+      <dt>description</dt><dd>${esc((t.description ?? "—").slice(0, 90))}</dd>
+    </dl></div>`;
+}
+
+function metersHTML(ev) {
+  if (!ev || !ev.tool_results) return "";
+  const labels = { amount:"Amount", date:"Date", names:"Name", reference:"Reference", description:"Description" };
+  let html = `<div class="meters">`;
+  for (const [k, r] of Object.entries(ev.tool_results)) {
+    const pct = Math.round((r.score ?? 0) * 100);
+    html += `<div class="meter"><div>${labels[k] || k} ${r.match ? "✓" : "✗"}</div>
+      <div class="score">${pct}%</div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+  }
+  if (ev.composite) {
+    const pct = Math.round(ev.composite.score * 100);
+    html += `<div class="meter" style="border-color:var(--accent)"><div>Composite</div>
+      <div class="score" style="color:var(--accent)">${pct}%</div>
+      <div class="bar"><i style="width:${pct}%;background:var(--accent)"></i></div></div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function proposalCard(p, left, right) {
+  const ev = p.evidence || {};
+  const check = ev.evidence_check;
+  const checkHTML = check ? (check.ok
+      ? `<span class="badge b-approved">evidence verified</span>`
+      : `<span class="badge b-rejected" title="${esc(check.reason)}">evidence: ${esc(check.reason)}</span>`) : "";
+  const open = p.status === "pending_approval" || p.status === "needs_review";
+  return `<div class="panel">
+    <div class="row" style="justify-content:space-between; margin-bottom:4px">
+      <div class="row" style="margin:0">
+        ${statusBadge(p.status)} ${decisionBadge(p.decision)}
+        <span class="conf">confidence <b>${fmtConf(p.confidence)}</b></span>
+        ${checkHTML}
+      </div>
+      <span class="muted">#${p.id} · run <code style="cursor:pointer" onclick="showTrace('${p.run_id}')">${(p.run_id||"").slice(0,10)}…</code></span>
+    </div>
+    <div class="pair">${sideHTML(left, "Bank side")}${sideHTML(right, "Ledger side")}</div>
+    ${metersHTML(ev)}
+    ${p.rationale ? `<div class="rationale">“${esc(p.rationale)}”</div>` : ""}
+    ${ev.agent_error ? `<div class="rationale" style="border-color:var(--red)">agent error: ${esc(ev.agent_error)}</div>` : ""}
+    <div class="actions">
+      ${open ? `<button class="btn" onclick="openModal('approve', ${p.id})">✔ Approve</button>
+                <button class="btn danger" onclick="openModal('reject', ${p.id})">✖ Reject</button>` : ""}
+      <span class="muted">${p.reviewer ? `decided by <b>${esc(p.reviewer)}</b>${p.review_note ? " · " + esc(p.review_note) : ""}` : "awaiting human review"}</span>
+    </div>
+  </div>`;
+}
+
+async function loadQueue() {
+  const el = $("#queue-body");
+  try {
+    const q = await api("/review-queue");
+    if (!q.count) { el.innerHTML = `<div class="empty">🎉 Queue is empty — nothing needs review.</div>`; loadHeader(); return; }
+    const ids = new Set();
+    q.items.forEach(p => { ids.add(p.left_id); ids.add(p.right_id); });
+    const recs = await api("/records?limit=500");
+    const byId = Object.fromEntries(recs.map(r => [r.id, r]));
+    // fetch missing records individually
+    for (const id of ids) if (!byId[id]) { try { byId[id] = await api("/records/" + id); } catch {} }
+    const order = { needs_review: 0, pending_approval: 1 };
+    const items = [...q.items].sort((a, b) =>
+      (order[a.status] - order[b.status]) || (b.confidence - a.confidence));
+    el.innerHTML = items.map(p => proposalCard(p, byId[p.left_id] || {}, byId[p.right_id] || {})).join("");
+    loadHeader();
+  } catch (e) { el.innerHTML = `<div class="empty">Failed to load queue: ${esc(e.message)}</div>`; }
+}
+
+function showTrace(runId) {
+  document.querySelector('[data-tab="traces"]').click();
+  $("#trace-run").value = runId; loadTrace();
+}
+
+/* ---------------- modal / consequential actions ---------------- */
+function openModal(mode, id) {
+  modalMode = mode; modalProposalId = id;
+  $("#modal-title").textContent = mode === "approve" ? "Approve match (consequential)" : "Reject proposal";
+  $("#modal-desc").textContent = mode === "approve"
+    ? "Approving resolves this pair as a duplicate and writes an audit-log entry."
+    : "Rejecting closes this proposal; it will not be matched.";
+  $("#modal-note-label").textContent = mode === "approve" ? "Note (optional)" : "Reason (optional)";
+  $("#modal-note").value = "";
+  $("#modal-confirm").checked = false;
+  $("#modal-confirm-text").textContent = mode === "approve"
+    ? "I confirm this match — I have verified the evidence above."
+    : "I confirm this rejection.";
+  $("#modal-submit").textContent = mode === "approve" ? "Confirm approve" : "Confirm reject";
+  $("#modal-submit").className = "btn" + (mode === "approve" ? "" : " danger");
+  $("#modal-submit").disabled = true;
+  $("#modal").classList.add("open");
+}
+function closeModal() { $("#modal").classList.remove("open"); modalProposalId = null; }
+$("#modal-confirm").onchange = (e) => { $("#modal-submit").disabled = !e.target.checked || !$("#modal-actor").value.trim(); };
+$("#modal-actor").oninput = () => { $("#modal-submit").disabled = !$("#modal-confirm").checked || !$("#modal-actor").value.trim(); };
+
+$("#modal-submit").onclick = async () => {
+  const actor = $("#modal-actor").value.trim();
+  if (!actor) return toast("Actor name is required", "err");
+  const payload = { actor, confirm: $("#modal-confirm").checked };
+  const note = $("#modal-note").value.trim();
+  if (modalMode === "approve") payload.note = note; else payload.reason = note;
+  try {
+    await api(`/proposals/${modalProposalId}/${modalMode}`, { method: "POST", body: JSON.stringify(payload) });
+    toast(modalMode === "approve" ? `✅ Approved by ${actor} — pair resolved + audited` : `Rejected by ${actor}`, "ok");
+    closeModal(); loadQueue();
+  } catch (e) { toast("Failed: " + e.message, "err"); }
+};
+
+/* ---------------- records ---------------- */
+async function loadRecords() {
+  const el = $("#records-body");
+  try {
+    const src = $("#rec-filter").value;
+    const recs = await api("/records?limit=200" + (src ? "&source=" + src : ""));
+    el.innerHTML = `<table><thead><tr><th>#</th><th>source</th><th>amount</th><th>date</th>
+      <th>counterparty</th><th>reference</th><th>truth</th><th></th></tr></thead><tbody>` +
+      recs.map(r => `<tr>
+        <td>${r.id}</td><td>${r.source}</td>
+        <td>₹${Number(r.amount).toLocaleString("en-IN")}</td>
+        <td>${r.value_date}</td><td>${esc(r.counterparty_name)}</td>
+        <td><code>${esc(r.reference ?? "—")}</code></td>
+        <td class="muted">${r.truth_group ? esc(r.truth_group) : "—"}</td>
+        <td><button class="btn ghost" onclick="reconcile(${r.id}, this)">Reconcile</button></td>
+      </tr>`).join("") + `</tbody></table>`;
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+async function reconcile(id, btn) {
+  btn.disabled = true; btn.textContent = "Running…";
+  try {
+    const out = await api(`/reconcile/${id}`, { method: "POST" });
+    const queued = out.pairs.filter(p => p.proposal_id).length;
+    toast(`Judged ${out.candidates_judged} candidate(s) → ${queued} queued for review`, "ok");
+    loadHeader();
+    if (queued) document.querySelector('[data-tab="queue"]').click();
+  } catch (e) { toast("Reconcile failed: " + e.message, "err"); }
+  finally { btn.disabled = false; btn.textContent = "Reconcile"; }
+}
+
+/* ---------------- traces ---------------- */
+async function loadTrace() {
+  const runId = $("#trace-run").value.trim();
+  const el = $("#trace-body");
+  if (!runId) { el.innerHTML = `<div class="empty">Enter a run_id.</div>`; return; }
+  try {
+    const t = await api("/traces/" + encodeURIComponent(runId));
+    const icon = { llm: "🧠", tool: "🔧", chain: "⛓" };
+    el.innerHTML = `<div class="row"><b>${t.span_count}</b> spans · tools: ${t.tools_called.map(x=>`<code>${x}</code>`).join(" ") || "—"}</div>
+      <table><thead><tr><th>#</th><th></th><th>kind</th><th>name</th><th>inputs / outputs</th><th>ms</th><th>tokens</th></tr></thead><tbody>` +
+      t.spans.map(s => `<tr>
+        <td>${s.id}</td><td>${icon[s.span_kind] || "•"}</td>
+        <td>${s.span_kind}</td><td><code>${esc(s.name)}</code></td>
+        <td class="muted" style="max-width:440px;overflow:hidden">
+          ${s.error ? `<span style="color:var(--red)">${esc(s.error)}</span>` :
+            esc(JSON.stringify(s.outputs ?? s.inputs ?? {}).slice(0, 160))}</td>
+        <td>${s.latency_ms ?? "—"}</td>
+        <td>${s.tokens_in != null ? `${s.tokens_in}/${s.tokens_out}` : "—"}</td>
+      </tr>`).join("") + `</tbody></table>`;
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* ---------------- eval ---------------- */
+async function runEval() {
+  const btn = $("#eval-btn"), el = $("#eval-body");
+  btn.disabled = true; btn.textContent = "Running evaluation…";
+  el.innerHTML = `<div class="empty">Generating labeled data, judging pairs, computing metrics…</div>`;
+  try {
+    const out = await api("/eval/run", { method: "POST", body: JSON.stringify({}) });
+    const m = out.metrics;
+    const pct = (v) => v == null ? "n/a" : (v * 100).toFixed(1) + "%";
+    const num = (v) => v == null ? "n/a" : v;
+    el.innerHTML = `
+      <div class="cards">
+        <div class="card"><div class="label">Blocking recall</div><div class="value">${pct(m.blocking.blocking_recall)}</div></div>
+        <div class="card"><div class="label">Tool-call accuracy</div><div class="value">${pct(m.tool_call_accuracy.tool_call_accuracy)}</div></div>
+        <div class="card"><div class="label">Precision</div><div class="value">${num(m.resolution.precision)}</div></div>
+        <div class="card"><div class="label">Recall</div><div class="value">${num(m.resolution.recall)}</div></div>
+        <div class="card"><div class="label">F1</div><div class="value">${num(m.resolution.f1)}</div></div>
+        <div class="card"><div class="label">False-match rate</div><div class="value">${pct(m.abstention.false_match_rate_on_negatives)}</div></div>
+      </div>
+      <h3>Full report · run ${out.run.id}</h3>
+      <pre class="report" id="eval-report">loading report…</pre>`;
+    try {
+      const rep = await fetch("/eval/" + out.run.id + "/report");
+      $("#eval-report").textContent = await rep.text();
+    } catch { $("#eval-report").textContent = JSON.stringify(m, null, 2); }
+    toast("Evaluation complete — run " + out.run.id, "ok");
+  } catch (e) {
+    el.innerHTML = `<div class="empty">Evaluation failed: ${esc(e.message)}</div>`;
+    toast("Eval failed: " + e.message, "err");
+  } finally { btn.disabled = false; btn.textContent = "▶ Run evaluation"; }
+}
+
+/* ---------------- audit ---------------- */
+async function loadAudit() {
+  const el = $("#audit-body");
+  try {
+    const rows = await api("/audit");
+    if (!rows.length) { el.innerHTML = `<div class="empty">No consequential actions yet.</div>`; return; }
+    el.innerHTML = `<table><thead><tr><th>#</th><th>when</th><th>action</th><th>entity</th>
+      <th>actor</th><th>payload</th></tr></thead><tbody>` +
+      rows.map(a => `<tr><td>${a.id}</td><td class="muted">${a.created_at}</td>
+        <td><span class="badge ${a.action === "approve" ? "b-approved" : "b-rejected"}">${a.action}</span></td>
+        <td>${a.entity_type} #${a.entity_id}</td><td><b>${esc(a.actor)}</b></td>
+        <td class="muted"><code>${esc(JSON.stringify(a.payload || {}).slice(0, 140))}</code></td></tr>`).join("") +
+      `</tbody></table>`;
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* ---------------- init ---------------- */
+loadHeader(); loadQueue(); loadRecords(); loadAudit();
+setInterval(loadHeader, 15000);
+</script>
+</body>
+</html>

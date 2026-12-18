@@ -1,0 +1,30 @@
+# secrets / env
+.env
+.env.local
+
+# runtime data & reports (regenerable)
+data/
+eval_reports/
+*.db
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# editors / os
+.idea/
+.vscode/
+.DS_Store
