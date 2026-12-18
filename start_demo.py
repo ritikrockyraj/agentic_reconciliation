@@ -27,6 +27,8 @@ def main() -> None:
 
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if not key:
+        key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not key:
         key = getpass.getpass("Groq API key (Enter to browse UI without AI): ").strip()
     if key:
         os.environ["GROQ_API_KEY"] = key
